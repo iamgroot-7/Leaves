@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101216">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Leave Tracker">
+<link rel="manifest" href="manifest.json">
+<title>Leave Tracker</title>
+<style>
+:root{--bg:#101216;--card:#191c22;--text:#f1f2f4;--muted:#969ca7;--line:#30343d;--accent:#a8c9b3;--danger:#d98282}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:calc(env(safe-area-inset-top) + 18px) 15px calc(env(safe-area-inset-bottom) + 24px)}
+main{max-width:600px;margin:auto}.head{margin:6px 0 20px}.head h1{font-size:27px;margin:0;letter-spacing:-.4px}.sub{font-size:13px;color:var(--muted);margin-top:4px}
+.summary,.subject,.add{background:var(--card);border:1px solid var(--line);border-radius:17px;padding:15px;margin-bottom:12px}.summary{display:flex;justify-content:space-between;align-items:center}.label{font-size:12px;color:var(--muted)}.number{font-size:26px;font-weight:750;margin-top:3px}
+.section-title{font-size:19px;font-weight:750;margin:20px 2px 10px;display:flex;align-items:center;gap:9px}.section-title .tag{font-size:11px;color:var(--muted);font-weight:500;background:#252932;padding:5px 8px;border-radius:8px}
+.section-divider{border:0;border-top:2px solid #3b414b;margin:24px 0 20px}
+.subject{border-left:4px solid var(--subject-color,#777);padding-left:13px}.top{display:flex;justify-content:space-between;align-items:center;gap:8px}.top h2{font-size:16px;margin:0}.pill{font-size:11px;border:1px solid var(--line);border-radius:20px;padding:4px 8px;color:var(--muted)}
+.stats{display:flex;justify-content:space-between;align-items:center;margin:13px 0 5px}.stats strong{font-size:22px}.limit{text-align:right}.limit input{width:72px;text-align:center;font-weight:650}
+.bar{height:7px;background:#2b3038;border-radius:20px;overflow:hidden;margin:9px 0 12px}.fill{height:100%;background:var(--subject-color,#8ab69a);border-radius:20px}.fill.over{background:var(--danger)}
+.controls{display:flex;gap:7px}.controls input{flex:1;min-width:0}.controls button{white-space:nowrap}
+input,textarea{background:#111419;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}button{border:0;border-radius:10px;background:#293c31;color:#c5e1cd;padding:10px 12px;font:inherit;font-weight:650}button:active{opacity:.75}.remove{background:#3b272a;color:#e4aaaa;padding:6px 9px}.history-toggle{background:#252b34;color:#c4ccd7;padding:7px 10px;font-size:13px;width:100%;text-align:left}
+.history{border-top:1px solid var(--line);margin-top:12px;padding-top:8px}.absence{padding:8px 0;border-bottom:1px solid #252932}.absence:last-child{border:0}.absence-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}.reason{font-size:12px;color:var(--muted);margin-top:4px;white-space:pre-wrap}
+.add h2{font-size:16px;margin:0 0 10px}.addrow{display:flex;gap:7px}.addrow input:first-child{flex:1;min-width:0}.addrow input:nth-child(2){width:95px}
+.foot{text-align:center;color:var(--muted);font-size:12px;padding:12px}
+</style>
+</head>
+<body><main>
+<header class="head"><h1>My Leave Tracker</h1><div class="sub">Theory & Clinical · Private on this device</div></header>
+<section class="summary"><div><div class="label">Absences recorded</div><div class="number" id="total">0</div></div><div style="text-align:right"><div class="label">Trackers</div><div class="number" id="count">0</div></div></section>
+<div class="section-title">Theory <span class="tag">THEORY</span></div><div id="theory"></div>
+<hr class="section-divider">
+<div class="section-title">Clinical <span class="tag">CLINICAL</span></div><div id="clinical"></div>
+<section class="add"><h2>Add tracker</h2><div class="addrow"><input id="newName" placeholder="Subject (e.g. OG Theory)"><input id="newLimit" type="number" min="0" inputmode="numeric" placeholder="Allowed"><button id="add">Add</button></div><div style="margin-top:8px"><select id="newCategory" style="background:#111419;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;width:100%"><option>Theory</option><option>Clinical</option></select></div></section>
+<div class="foot">Only subject, allowed absences, dates & optional reasons are stored.</div>
+</main>
+<script>
+const OLDKEY="leave-tracker-data-v1", KEY="leave-tracker-v2";
+const colors={"OG":"#ef79b6","Obstetrics & Gynaecology":"#ef79b6","Medicine":"#6aa8ef","Pediatrics":"#e4c653","Surgery":"#e99550","ENT":"#66b887","Ophthalmology":"#9299a5","Orthopedics":"#a2a6ae"};
+const defaults=["OG","Medicine","Pediatrics","Surgery","ENT","Ophthalmology"];
+function colorFor(name){for(const k in colors)if(name.toLowerCase().includes(k.toLowerCase()))return colors[k];return "#8b91a0"}
+function migrateOld(){
+ let old;try{old=JSON.parse(localStorage.getItem(OLDKEY)||"null")}catch{}
+ if(!Array.isArray(old))return null;
+ const arr=[];
+ old.forEach(s=>{
+   let name=s.name||"Subject";
+   let target=name==="Obstetrics & Gynaecology"?"OG":name==="ENT & Ophthalmology"?"ENT":name;
+   arr.push({id:crypto.randomUUID(),name:target+" Clinical",category:"Clinical",limit:Number(s.limit)||0,absences:(s.absences||[]).map(d=>({date:d,reason:""}))});
+ });
+ return arr;
+}
+let data;try{data=JSON.parse(localStorage.getItem(KEY)||"null")}catch{}
+const expandedHistory=new Set();
+if(!Array.isArray(data)){data=migrateOld()||[];if(!data.length){defaults.forEach(n=>{data.push({id:crypto.randomUUID(),name:n+" Theory",category:"Theory",limit:0,absences:[]});data.push({id:crypto.randomUUID(),name:n+" Clinical",category:"Clinical",limit:0,absences:[]})})}localStorage.setItem(KEY,JSON.stringify(data))}
+function save(){localStorage.setItem(KEY,JSON.stringify(data));render()}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=d=>{let [y,m,day]=d.split("-");return `${day}-${m}-${y}`}
+function render(){
+ document.getElementById("total").textContent=data.reduce((a,s)=>a+s.absences.length,0);
+ document.getElementById("count").textContent=data.length;
+ ["Theory","Clinical"].forEach(cat=>{
+ const root=document.getElementById(cat.toLowerCase());
+ const list=data.filter(s=>s.category===cat);
+ root.innerHTML=list.map(s=>{let used=s.absences.length,rem=s.limit-used,pct=s.limit>0?Math.min(100,used/s.limit*100):0,c=colorFor(s.name);
+ return `<section class="subject" style="--subject-color:${c}"><div class="top"><h2>${esc(s.name)}</h2><button class="remove" data-del="${s.id}">×</button></div>
+ <div class="stats"><div><strong>${used}</strong><span class="label"> / ${s.limit} used</span><div class="label">${s.limit===0?"Set your allowance":rem>=0?rem+" absences remaining":Math.abs(rem)+" over limit"}</div></div><div class="limit"><div class="label">Allowed</div><input type="number" min="0" inputmode="numeric" value="${s.limit}" data-limit="${s.id}"></div></div>
+ <div class="bar"><div class="fill ${rem<0?"over":""}" style="width:${pct}%;background:${c}"></div></div>
+ <div class="controls"><input type="date" data-date="${s.id}"><button data-add="${s.id}">+ Absent</button></div>
+ <textarea data-reason="${s.id}" rows="1" placeholder="Reason (optional)" style="width:100%;margin-top:8px;resize:vertical"></textarea>
+ ${s.absences.length?`<button class="history-toggle" data-history="${s.id}">${expandedHistory.has(s.id)?"Hide":"Show"} absence history (${s.absences.length})</button>${expandedHistory.has(s.id)?`<div class="history">${s.absences.map(a=>`<div class="absence"><div class="absence-top"><span>${fmt(a.date)}</span><button class="remove" data-rem="${s.id}" data-entry="${a.id}">Remove</button></div>${a.reason?`<div class="reason">${esc(a.reason)}</div>`:""}</div>`).join("")}</div>`:""}`:""}</section>`
+ }).join("");
+ root.querySelectorAll("[data-history]").forEach(b=>b.onclick=()=>{if(expandedHistory.has(b.dataset.history))expandedHistory.delete(b.dataset.history);else expandedHistory.add(b.dataset.history);render()});
+ root.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{if(confirm("Delete this tracker and its records?")){data=data.filter(x=>x.id!==b.dataset.del);save()}});
+ root.querySelectorAll("[data-limit]").forEach(inp=>inp.onchange=()=>{let s=data.find(x=>x.id===inp.dataset.limit);s.limit=Math.max(0,parseInt(inp.value)||0);save()});
+ root.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{let s=data.find(x=>x.id===b.dataset.add),date=root.querySelector(`[data-date="${s.id}"]`).value,reason=root.querySelector(`[data-reason="${s.id}"]`).value.trim();if(!date)return alert("Select a date first.");s.absences.push({id:crypto.randomUUID(),date,reason});s.absences.sort((a,b)=>a.date.localeCompare(b.date));save()});
+ root.querySelectorAll("[data-rem]").forEach(b=>b.onclick=()=>{let s=data.find(x=>x.id===b.dataset.rem);s.absences=s.absences.filter(a=>a.id!==b.dataset.entry);save()});
+ });
+}
+document.getElementById("add").onclick=()=>{let name=document.getElementById("newName").value.trim(),limit=parseInt(document.getElementById("newLimit").value),cat=document.getElementById("newCategory").value;if(!name)return alert("Enter a subject name.");data.push({id:crypto.randomUUID(),name,category:cat,limit:Number.isFinite(limit)&&limit>=0?limit:0,absences:[]});document.getElementById("newName").value="";document.getElementById("newLimit").value="";save()};
+render();if("serviceWorker"in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});
+</script></body></html>
